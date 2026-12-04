@@ -2,7 +2,7 @@
 
 O **CALIC** (*Context-based, Adaptive, Lossless Image Coding*, Wu e Memon, 1997) é uma referência de compressão **sem perdas** para imagens de tom contínuo em tons de cinzento, como os dados de 8 bits da `dev.tiff`. Usa uma vizinhança maior que o LOCO-I e codificação aritmética. Prevê cada píxel, corrige a previsão com o que aprendeu em contextos semelhantes e codifica o erro.
 
-> **Nossa fonte (`dev.tiff`):** 32 páginas em tons de cinzento, 8 bits, 1 canal. 22 páginas de $512\times512$ (*strips* de 16 linhas) e 10 de $1024\times1024$ (*strips* de 8 linhas).
+> **Nossa fonte (`dev.tiff`):** 32 páginas em tons de cinzento, 8 bits, 1 canal. 22 páginas de $ 512 \times 512 $ (*strips* de 16 linhas) e 10 de $1024\times1024$ (*strips* de 8 linhas).
 
 > **Não confundir** com o **CALLIC** (2025), um método com redes neuronais descrito no ficheiro das redes neuronais. São algoritmos diferentes.
 

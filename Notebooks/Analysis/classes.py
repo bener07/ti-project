@@ -21,6 +21,9 @@ def H_bits(counts):
 def med(A, B, C):
     mx, mn = np.maximum(A, B), np.minimum(A, B)
     return np.where(C >= mx, mn, np.where(C <= mn, mx, A + B - C))
+    # Se C >= max{A,B} => W = mn
+    # Se C <= min{A,B} => W = mx
+    # Se não => W = A+B-C
 
 
 def H_condicional(e, ctx, K=K_CTX):
