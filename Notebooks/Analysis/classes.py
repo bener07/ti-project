@@ -14,7 +14,8 @@ BITS_COEF = 16
 def H_bits(counts):
     c = np.asarray(counts, dtype=np.float64)
     c = c[c > 0]
-    p = c / c.sum()
+    t = c.sum()
+    p = c / t
     return -np.sum(p * np.log2(p))
 
 

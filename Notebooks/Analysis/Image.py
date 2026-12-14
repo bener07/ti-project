@@ -50,18 +50,6 @@ class Image(np.ndarray):
         _, counts = np.unique(self.chave_blocos(n), return_counts=True)
         return H_bits(counts)
 
-    def rle(self):
-        """Run-length encoding por linhas. Devolve (valores, comprimentos)."""
-        a = np.asarray(self)
-        v = a.ravel()
-        W = a.shape[-1]
-        quebra = np.ones(v.size, dtype=bool)
-        quebra[1:] = v[1:] != v[:-1]
-        quebra[::W] = True                    # início de cada linha
-        inicio = np.flatnonzero(quebra)
-        comprimento = np.diff(np.append(inicio, v.size))
-        return v[inicio], comprimento
-
     def vizinhos(self):
         """X e os seis vizinhos causais, todos na mesma grelha.
         Devolve X (H-2, W-3) e v (H-2, W-3, 6) com v = W, N, NW, NE, WW, NN."""
@@ -113,7 +101,3 @@ class Image(np.ndarray):
         atividade = np.abs(W - NW) + np.abs(N - NW) + np.abs(N - NE)
         bordas = np.quantile(atividade, np.linspace(0, 1, K + 1)[1:-1])
         return np.searchsorted(bordas, atividade, side="right")
-
-    @staticmethod
-    def rle_decode(valores, comprimentos, shape):
-        return np.repeat(valores, comprimentos).reshape(shape)

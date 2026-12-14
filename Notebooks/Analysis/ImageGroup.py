@@ -34,7 +34,7 @@ class ImageGroup:
 
     def aplicar(self, funcao):
         """Aplica uma função a cada imagem e devolve a lista de resultados."""
-        return [funcao(im) for im in self.images]
+        return ImageGroup([funcao(im) for im in self.images])
 
     def formas(self):
         return [im.shape for im in self.images]
@@ -77,8 +77,6 @@ class ImageGroup:
         lags = LAGS if lags is None else lags
         H1 = self.entropias()
         H2 = self.entropiaBlocos(2)
-        Hcond = H2 - H1
-        Imut = H1 - Hcond                              # = 2·H1 − H2
 
         Hpred, linhas = [], []
         for im in self.images:
@@ -130,7 +128,7 @@ class ImageGroup:
         Hpred = np.array(Hpred)                        # (páginas, 9)
         Hmelhor = Hpred[:, 1:].min(axis=1)
         melhor_modo = Hpred[:, 1:].argmin(axis=1) + 1
-        return {"tabela": tab, "H1": H1, "H2": H2, "Hcond": Hcond, "Imut": Imut,
+        return {"tabela": tab, "H1": H1, "H2": H2,
                 "Hpred": Hpred, "Hmelhor": Hmelhor, "melhor_modo": melhor_modo}
 
     def resumoEntrePaginas(self, tab, B=10_000):
