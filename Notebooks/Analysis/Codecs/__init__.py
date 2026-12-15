@@ -41,6 +41,7 @@ from .lzma_codec import LZMACodec, LZMAModel
 from .lzw import LZWCodec, LZWModel
 from .mtf import MTFCodec, MTFModel
 from .png_filters import PNGFilterCodec, PNGFilterModel
+from .rle import RLECodec, RLEModel
 
 __all__ = [
     "BaseCodec", "BaseModel", "MAGIC", "VERSION",
@@ -54,6 +55,7 @@ __all__ = [
     "LOCOICodec", "LOCOIModel",
     "JPEGLSCodec", "JPEGLSModel",
     "CALICCodec", "CALICModel",
+    "RLECodec", "RLEModel",
     "CODECS", "get_codec", "encode", "decode",
 ]
 
@@ -70,6 +72,7 @@ CODECS: Dict[str, Type[BaseCodec]] = {
     "jpegls": JPEGLSCodec,
     "jpeg-ls": JPEGLSCodec,
     "calic": CALICCodec,
+    "rle": RLECodec
 }
 
 _BY_ID: Dict[int, Type[BaseCodec]] = {
