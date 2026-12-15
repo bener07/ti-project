@@ -43,6 +43,9 @@ class ImageGroup:
         """H(X) de cada página, em bits por píxel."""
         return np.array([im.entropia() for im in self.images])
 
+    def bps(self):
+        return self.aplicar(lambda im: im.bps())
+
     @staticmethod
     def lerMetadados(filename):
         """Lê só as tags de cada página. Devolve um dicionário de arrays."""
@@ -154,3 +157,18 @@ class ImageGroup:
         Hcond = H2 - H1
         Imut = H1 - Hcond
         return {"H1": H1, "H2": H2, "Hcond": Hcond, "Imut": Imut}
+
+    def __array__(self, dtype=None):
+        a = np.asarray([np.asarray(im) for im in self.images])
+        return a.astype(dtype) if dtype is not None else a
+
+    def __truediv__(self, other):
+        return np.asarray(self, float) / np.asarray(other, float)
+
+    def __rtruediv__(self, other):
+        return np.asarray(other, float) / np.asarray(self, float)
+
+    def __mul__(self, other):
+        return np.asarray(self) * np.asarray(other)
+
+    __rmul__ = __mul__

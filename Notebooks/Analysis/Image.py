@@ -101,3 +101,11 @@ class Image(np.ndarray):
         atividade = np.abs(W - NW) + np.abs(N - NW) + np.abs(N - NE)
         bordas = np.quantile(atividade, np.linspace(0, 1, K + 1)[1:-1])
         return np.searchsorted(bordas, atividade, side="right")
+
+    def __len__(self):
+        return int(np.asarray(self).size)
+
+    def __array__(self, dtype=None):
+        a = np.asarray(self.data)        # troca pelo nome do teu campo
+        return a.astype(dtype) if dtype is not None else a
+    
