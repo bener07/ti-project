@@ -42,6 +42,16 @@ from .lzw import LZWCodec, LZWModel
 from .mtf import MTFCodec, MTFModel
 from .png_filters import PNGFilterCodec, PNGFilterModel
 from .rle import RLECodec, RLEModel
+from .template import TemplateCodec, TemplateModel
+from .rice import RiceCodec, RiceModel
+from .wiener import WienerCodec, WienerModel
+from .edp import EDPCodec, EDPModel
+from .ls6 import LS6Codec, LS6Model
+from .auto import AutoCodec, AutoModel
+from .ruido import RuidoCodec, RuidoModel
+from .predictors import PredictorCodec, PredictorModel
+
+
 
 __all__ = [
     "BaseCodec", "BaseModel", "MAGIC", "VERSION",
@@ -56,7 +66,10 @@ __all__ = [
     "JPEGLSCodec", "JPEGLSModel",
     "CALICCodec", "CALICModel",
     "RLECodec", "RLEModel",
-    "CODECS", "get_codec", "encode", "decode",
+    "RiceCodec", "RiceModel",
+    "WienerCodec", "WienerModel",
+    "TemplateCodec", "TemplateModel",
+    "CODECS", "get_codec", "encode", "decode"
 ]
 
 CODECS: Dict[str, Type[BaseCodec]] = {
@@ -64,6 +77,7 @@ CODECS: Dict[str, Type[BaseCodec]] = {
     "ans": ANSCodec,
     "lz78": LZ78Codec,
     "lzw": LZWCodec,
+    "auto": AutoCodec,
     "mtf": MTFCodec,
     "lzma": LZMACodec,
     "png": PNGFilterCodec,
@@ -72,7 +86,14 @@ CODECS: Dict[str, Type[BaseCodec]] = {
     "jpegls": JPEGLSCodec,
     "jpeg-ls": JPEGLSCodec,
     "calic": CALICCodec,
-    "rle": RLECodec
+    "template": TemplateCodec,
+    "rle": RLECodec,
+    "rice": RiceCodec,
+    "predictor": PredictorCodec,
+    "wiener": WienerCodec,
+    "ruido": RuidoCodec,
+    "edp": EDPCodec, ## inviavel, muito lento mesmo muito lento
+    "ls6": LS6Codec
 }
 
 _BY_ID: Dict[int, Type[BaseCodec]] = {

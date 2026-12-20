@@ -22,14 +22,33 @@ class BitWriter:
             self._n = 0
 
     def write_bits(self, value: int, nbits: int) -> None:
-        for i in range(nbits - 1, -1, -1):
-            self.write_bit((value >> i) & 1)
+        """Escreve `nbits` bits de `value`, MSB primeiro."""
+        if nbits <= 0:
+            return
+        self._buf = (self._buf << nbits) | (value & ((1 << nbits) - 1))
+        self._n += nbits
+        if self._n >= 8:
+            # despeja todos os bytes completos de uma so vez
+            inteiros = self._n >> 3
+            resto = self._n & 7
+            self._out += ((self._buf >> resto)
+                          & ((1 << (inteiros << 3)) - 1)).to_bytes(inteiros, "big")
+            self._n = resto
+            self._buf &= (1 << resto) - 1
+
+    def write_bytes(self, data: bytes) -> None:
+        """Escreve bytes inteiros (caminho rapido se ja estiver alinhado)."""
+        if not data:
+            return
+        if self._n == 0:
+            self._out += data
+        else:
+            # um unico inteiro grande em vez de um ciclo por byte
+            self.write_bits(int.from_bytes(data, "big"), len(data) << 3)
 
     def write_unary(self, n: int) -> None:
         """`n` zeros seguidos de um 1."""
-        for _ in range(n):
-            self.write_bit(0)
-        self.write_bit(1)
+        self.write_bits(1, n + 1)
 
     @property
     def nbits(self) -> int:
@@ -62,10 +81,37 @@ class BitReader:
         return bit
 
     def read_bits(self, nbits: int) -> int:
+        """Le `nbits` bits, MSB primeiro. Para alem do fim devolve zeros."""
+        if nbits <= 0:
+            return 0
         value = 0
-        for _ in range(nbits):
-            value = (value << 1) | self.read_bit()
+        lidos = 0
+        n = len(self._data)
+        while lidos < nbits:
+            if self._pos >= n:
+                return value << (nbits - lidos)
+            sobra = 8 - self._bit
+            leva = sobra if sobra < nbits - lidos else nbits - lidos
+            pedaco = (self._data[self._pos] >> (sobra - leva)) & ((1 << leva) - 1)
+            value = (value << leva) | pedaco
+            lidos += leva
+            self._bit += leva
+            if self._bit == 8:
+                self._bit = 0
+                self._pos += 1
         return value
+
+    def read_bytes(self, count: int) -> bytes:
+        """Le `count` bytes inteiros (caminho rapido se ja estiver alinhado)."""
+        if count <= 0:
+            return b""
+        if self._bit == 0:
+            out = self._data[self._pos:self._pos + count]
+            self._pos += count
+            if len(out) < count:
+                out = bytes(out) + bytes(count - len(out))
+            return bytes(out)
+        return self.read_bits(count << 3).to_bytes(count, "big")
 
     def read_unary(self, limit: int = 1 << 20) -> int:
         n = 0

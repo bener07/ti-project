@@ -3,7 +3,10 @@ JPEG-LS (ITU-T T.87 / ISO-IEC 14495-1), modo lossless, 8 bits, 1 componente.
 
 Implementa a cadeia completa:
 
-  * preditor MED corrigido pelo bias do contexto;
+  * preditor escolhido de entre os 8 modos (os 7 do JPEG lossless mais o
+    MED do JPEG-LS), corrigido pelo bias do contexto. Sem `mode`, os 8
+    residuos sao calculados de uma vez com numpy e fica o de menor
+    entropia; o modo escolhido vai num byte do cabecalho;
   * quantificacao dos gradientes locais (D1, D2, D3) em 9 niveis ->
     365 contextos, com simetria de sinal;
   * modelacao adaptativa por contexto (A, B, C, N) com RESET = 64;
@@ -26,6 +29,11 @@ from __future__ import annotations
 
 from typing import List, Tuple
 
+try:
+    import numpy as _np
+except ImportError:
+    _np = None
+
 from .base import BaseCodec, BaseModel, get_uint, put_uint
 from .bitio import BitReader, BitWriter, golomb_decode, golomb_encode
 from ._image import ImageView, geometry, med
@@ -33,10 +41,84 @@ from ._image import ImageView, geometry, med
 J = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3,
      4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10, 11, 12, 13, 14, 15]
 
+# Os 7 preditores do JPEG lossless (ITU-T T.81, anexo H) mais o MED do
+# JPEG-LS. "/2" e deslocamento aritmetico de 1 bit, como no standard.
+PREDICTORS = {
+    1: ("A", lambda a, b, c: a),
+    2: ("B", lambda a, b, c: b),
+    3: ("C", lambda a, b, c: c),
+    4: ("A+B-C", lambda a, b, c: a + b - c),
+    5: ("A+(B-C)/2", lambda a, b, c: a + ((b - c) >> 1)),
+    6: ("B+(A-C)/2", lambda a, b, c: b + ((a - c) >> 1)),
+    7: ("(A+B)/2", lambda a, b, c: (a + b) >> 1),
+    8: ("MED", lambda a, b, c: med(a, b, c)),
+}
+MODO_MED = 8
+
 T1, T2, T3 = 3, 7, 21
 RESET = 64
 MIN_C, MAX_C = -128, 127
 N_CONTEXTS = 367          # 0..364 regulares + 365/366 para o run mode
+
+
+def residuos_preditores(data: bytes, width: int, height: int | None = None):
+    """Residuos dos 8 preditores de uma vez, com numpy.
+
+    Devolve {modo: array uint8 (altura-1, largura-1)} do interior da imagem
+    (a primeira linha e a primeira coluna ficam de fora: la os vizinhos nao
+    existem e as regras de fronteira nao mudam a escolha do modo).
+    """
+    if _np is None:
+        raise ImportError("residuos_preditores precisa de numpy")
+    n = len(data)
+    if height is None:
+        height = (n + width - 1) // width if width else 0
+    if width < 2 or height < 2:
+        return {}
+    bruto = data[:width * height]
+    if len(bruto) < width * height:
+        bruto = bytes(bruto) + bytes(width * height - len(bruto))
+    im = _np.frombuffer(bruto, dtype=_np.uint8).reshape(height, width).astype(_np.int32)
+
+    x = im[1:, 1:]
+    a = im[1:, :-1]          # W
+    b = im[:-1, 1:]          # N
+    c = im[:-1, :-1]         # NW
+    plano = a + b - c
+    menor = _np.minimum(a, b)
+    maior = _np.maximum(a, b)
+    medv = _np.where(c >= maior, menor, _np.where(c <= menor, maior, plano))
+    preds = {
+        1: a, 2: b, 3: c, 4: plano,
+        5: a + ((b - c) >> 1),
+        6: b + ((a - c) >> 1),
+        7: (a + b) >> 1,
+        8: medv,
+    }
+    return {m: ((x - pr) & 0xFF).astype(_np.uint8) for m, pr in preds.items()}
+
+
+def entropias_preditores(data: bytes, width: int, height: int | None = None):
+    """{modo: (nome, entropia em bits/simbolo)} -- tabela para o relatorio."""
+    out = {}
+    for m, res in residuos_preditores(data, width, height).items():
+        cont = _np.bincount(res.reshape(-1), minlength=256)
+        pr = cont[cont > 0] / res.size
+        out[m] = (PREDICTORS[m][0], float(-(pr * _np.log2(pr)).sum() + 0.0))
+    return out
+
+
+def melhor_preditor(data: bytes, width: int, height: int | None = None) -> int:
+    """Modo 1..8 com menor entropia do residuo (8 = MED se nao der para medir)."""
+    if _np is None:
+        return MODO_MED
+    try:
+        tab = entropias_preditores(data, width, height)
+    except Exception:
+        return MODO_MED
+    if not tab:
+        return MODO_MED
+    return min(tab, key=lambda m: (tab[m][1], m))
 
 
 def _quantize(d: int) -> int:
@@ -147,29 +229,42 @@ def _unmap_error(merrval: int, flip: bool) -> int:
 
 
 class JPEGLSModel(BaseModel):
-    """Geometria da imagem + profundidade."""
+    """Geometria da imagem + profundidade + modo do preditor (1..8)."""
 
-    __slots__ = ("length", "width", "height", "maxval")
+    __slots__ = ("length", "width", "height", "maxval", "mode")
 
-    def __init__(self, length: int, width: int, maxval: int = 255) -> None:
+    def __init__(self, length: int, width: int, maxval: int = 255,
+                 mode: int = MODO_MED) -> None:
         self.length = length
         self.width, self.height = geometry(length, width)
         self.maxval = maxval
+        if mode not in PREDICTORS:
+            raise ValueError(f"modo de preditor invalido: {mode} (1..8)")
+        self.mode = mode
 
     @classmethod
     def from_data(cls, data: bytes, width: int | None = None, maxval: int = 255,
-                  **params) -> "JPEGLSModel":
-        return cls(len(data), width or 0, maxval)
+                  mode: int | None = None, **params) -> "JPEGLSModel":
+        w, h = geometry(len(data), width or 0)
+        if mode is None:                      # escolhe o de menor entropia
+            mode = melhor_preditor(data, w, h)
+        return cls(len(data), w, maxval, mode)
 
     @classmethod
     def parse(cls, data: bytes, offset: int = 0) -> Tuple["JPEGLSModel", int]:
         length, offset = get_uint(data, offset)
         width, offset = get_uint(data, offset)
         maxval = data[offset]
-        return cls(length, width, maxval), offset + 1
+        mode = data[offset + 1]
+        return cls(length, width, maxval, mode), offset + 2
 
     def to_bytes(self) -> bytes:
-        return put_uint(self.length) + put_uint(self.width) + bytes([self.maxval])
+        return (put_uint(self.length) + put_uint(self.width)
+                + bytes([self.maxval, self.mode]))
+
+    def predictor(self):
+        """(nome, funcao) do preditor escolhido."""
+        return PREDICTORS[self.mode]
 
 
 class JPEGLSCodec(BaseCodec):
@@ -177,8 +272,32 @@ class JPEGLSCodec(BaseCodec):
     codec_id = 9
     model_cls = JPEGLSModel
 
-    def __init__(self, width: int | None = None, maxval: int = 255, **params) -> None:
-        super().__init__(width=width, maxval=maxval, **params)
+    def __init__(self, width: int | None = None, maxval: int = 255,
+                 mode: int | None = None, **params) -> None:
+        super().__init__(width=width, maxval=maxval, mode=mode, **params)
+
+    # ------------------------------------------------------------------
+    # comparacao dos 8 modos
+    # ------------------------------------------------------------------
+    def comparar_modos(self, data: bytes) -> dict:
+        """{modo: (nome, entropia, bytes)} -- codifica mesmo nos 8 modos.
+
+        A seleccao automatica usa so a entropia do residuo (barata, uma
+        passagem de numpy). Isto mede os bits a serio: o JPEG-LS codifica com
+        365 contextos e Golomb-Rice, por isso a ordem pode nao ser a mesma.
+        """
+        w = self.params.get("width")
+        tab = {}
+        try:
+            ent = entropias_preditores(data, *geometry(len(data), w or 0))
+        except Exception:
+            ent = {}
+        for m in sorted(PREDICTORS):
+            nome = PREDICTORS[m][0]
+            n = len(type(self)(width=w, maxval=self.params.get("maxval", 255),
+                               mode=m).encode(data))
+            tab[m] = (nome, ent.get(m, (nome, float("nan")))[1], n)
+        return tab
 
     # ------------------------------------------------------------------
     # contexto regular
@@ -279,6 +398,7 @@ class JPEGLSCodec(BaseCodec):
     def encode_payload(self, data: bytes, model: JPEGLSModel) -> bytes:
         img = ImageView(model.width, model.height, model.length, data)
         st = _Context(model.maxval)
+        pred = PREDICTORS[model.mode][1]
         bw = BitWriter()
         width, length = model.width, model.length
 
@@ -305,7 +425,7 @@ class JPEGLSCodec(BaseCodec):
                     continue
 
                 # ---- modo regular
-                px = med(a, b, c) + sign * st.C[q]
+                px = pred(a, b, c) + sign * st.C[q]
                 px = 0 if px < 0 else (st.maxval if px > st.maxval else px)
                 errval = sign * (img[idx] - px)
                 if errval < 0:
@@ -323,6 +443,7 @@ class JPEGLSCodec(BaseCodec):
     def decode_payload(self, payload: bytes, model: JPEGLSModel) -> bytes:
         img = ImageView(model.width, model.height, model.length)
         st = _Context(model.maxval)
+        pred = PREDICTORS[model.mode][1]
         br = BitReader(payload)
         width, length = model.width, model.length
 
@@ -347,7 +468,7 @@ class JPEGLSCodec(BaseCodec):
                     continue
 
                 # ---- modo regular
-                px = med(a, b, c) + sign * st.C[q]
+                px = pred(a, b, c) + sign * st.C[q]
                 px = 0 if px < 0 else (st.maxval if px > st.maxval else px)
                 k = st.rice_k(q)
                 merrval = golomb_decode(br, k, st.limit, st.qbpp)

@@ -104,8 +104,3 @@ class Image(np.ndarray):
 
     def __len__(self):
         return int(np.asarray(self).size)
-
-    def __array__(self, dtype=None):
-        a = np.asarray(self.data)        # troca pelo nome do teu campo
-        return a.astype(dtype) if dtype is not None else a
-    

@@ -61,19 +61,36 @@ class Graphing:
             ax.tick_params(axis="x", rotation=45)
         return self._finalizar(fig, nome)
 
+
     def barras_com_media(self, x, y, media, titulo, xlabel, ylabel, figsize=(11, 4),
-                         referencias=(), nome=None):
+                         referencias=(), rotulos_barras=("Coluna 1", "Coluna 2"),
+                         cor_secundaria=None, largura=0.35, nome=None):
         """Barras de y com a média (já calculada) como linha horizontal.
+        Se len(y) == 2 * len(x), desenha duas barras lado a lado por posição em x.
         referencias: lista de (valor, rótulo, cor, estilo) para linhas extra, ex.: 8 bits."""
-        fig, ax = plt.subplots(figsize=(figsize))
-        ax.bar(x, y, color=self.COR_PRINCIPAL)
+        x_arr = np.arange(len(x))
+        fig, ax = plt.subplots(figsize=figsize)
+
+        if y.size == 2 * x.size:
+            y1 = y[0::2]  # [a, c, e]
+            y2 = y[1::2]  # [b, d, f]
+            ax.bar(x_arr - largura / 2, y1, width=largura,
+                   color=self.COR_PRINCIPAL, label=rotulos_barras[0])
+            ax.bar(x_arr + largura / 2, y2, width=largura,
+                   color=cor_secundaria or self.COR_PRINCIPAL,
+                   alpha=1.0 if cor_secundaria else 0.55,
+                   label=rotulos_barras[1])
+        else:
+            ax.bar(x_arr, y, color=self.COR_PRINCIPAL)
+
         ax.axhline(media, color="red", ls="--", label=f"média: {media:06.3f}")
         for valor, rotulo, cor, estilo in referencias:
             ax.axhline(valor, color=cor, ls=estilo, label=rotulo)
+
         ax.set_title(titulo)
         ax.set_xlabel(xlabel)
         ax.set_ylabel(ylabel)
-        ax.set_xticks(x)
+        ax.set_xticks(x_arr, x)
         ax.legend()
         return self._finalizar(fig, nome)
 
