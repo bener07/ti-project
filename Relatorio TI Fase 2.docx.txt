@@ -1,0 +1,161 @@
+﻿Pipelines de Compressão Sem Perdas para Texturas Monocromáticas: Predição, Codificação de Entropia e Estudo de Ablação
+
+
+Resumo—Este artigo descreve a fase de implementação de um codec sem perdas para texturas monocromáticas do dataset SIPI. Propõem-se pipelines baseadas em predição seguida de codificação de entropia, entre as quais CALIC+ANS e Wiener+LZMA [PREENCHER: restantes pipelines]. Cada uma é fundamentada na teoria da informação e comparada, incluindo o overhead de cabeçalhos. No conjunto de desenvolvimento (32 páginas), o Wiener+LZMA obteve 5,763 bit/píxel (taxa de compressão 1,39) e o CALIC+ANS 5,846 bit/píxel, contra H₀ = 6,87 bit/píxel sem predição. Discutem-se ainda as pipelines descartadas, as vantagens e limitações de cada uma, a análise estatística e o estudo de ablação.
+
+
+I. Introdução
+A fase de investigação [1] mostrou que a fonte (texturas SIPI de 8 bit [2]) tem forte dependência espacial: a entropia de ordem zero H₀ = 6,87 ± 0,195 bit/píxel desce para 5,93 ± 0,253 com o resíduo do preditor MED, o que limita a taxa de compressão de ordem zero a cerca de 1,35. Nesta fase implementaram-se pipelines completas de codificação e descodificação, com o objetivo de minimizar os bits por píxel (bps) sem qualquer perda.
+A estratégia comum segue a teoria de Shannon [3], [4]: reduzir a entropia da fonte com um preditor e codificar o erro com um codificador de entropia. A Secção II descreve o protocolo, as pipelines propostas e os componentes descartados; a Secção III apresenta os resultados, a análise estatística e o estudo de ablação; a Secção IV conclui. O conjunto de desenvolvimento tem 32 páginas (16 252 928 píxeis), obtidas por divisão aleatória por ficheiro.
+II. Metodologias
+A. Protocolo e métricas
+Todos os codecs partilham o mesmo contentor: 4 bytes de identificação (marca, codec, versão), o modelo serializado (geometria e parâmetros) e o payload. O débito de uma página é bps = 8·L/N, com L o tamanho do ficheiro comprimido, cabeçalho incluído, e N o número de píxeis; a taxa de compressão é CR = 8/bps. Reporta-se a média sobre as páginas. A reversibilidade é verificada por testes de ida e volta (codificar e descodificar) para todos os codecs.
+As pipelines são comparadas aos pares na mesma página (amostras emparelhadas, variável numérica). Seguindo [5], usa-se o teste t emparelhado se as diferenças forem aproximadamente normais (Shapiro–Wilk [6]) e, caso contrário, o teste de Wilcoxon dos postos com sinal [7], com α = 0,05 e correção de Holm para comparações múltiplas. Reporta-se também a diferença média com o seu intervalo de confiança, porque a significância não mede a magnitude do efeito.
+B. Pipelines propostas
+Fundamentação comum. Para uma fonte com memória, o limite de compressão é a taxa de entropia, aproximada por H(X | C) com C o contexto [4]. Com um preditor, o débito médio é L ≈ H(e) + overhead, e o overhead tem duas partes: o cabeçalho (parâmetros enviados) e a ineficiência do codificador face a H(e). Há por isso um compromisso entre adaptação forward (parâmetros no cabeçalho, como em P2) e backward (estimados a partir dos píxeis já descodificados, como em P1): a primeira custa bits mas ajusta-se à página inteira desde o primeiro píxel; a segunda não custa bits mas só aprende ao longo da imagem.
+Ligação ao estado da arte. P1 corresponde a um codec de referência da indústria, o CALIC [8], analisado na fase anterior [1]; P2 pertence à família da predição linear por mínimos quadrados [9], aqui com ajuste global por página, em vez de local. A fase anterior indicou ainda o ANS como alternativa moderna à codificação aritmética [10], o que motiva P1. [PREENCHER: ligação das restantes pipelines ao estado da arte]
+ Diagrama de blocos das quatro pipelines 
+
+Fig. 1. Pipelines (P3 e P4 por preencher). e é o resíduo de predição (mod 256); cada codec acrescenta o seu cabeçalho.
+P1 — CALIC + ANS. O CALIC [8] prevê cada píxel com o preditor GAP, que estima os gradientes horizontal e vertical em W, WW, N, NN, NW, NE e NNE para detetar a orientação das arestas, e cancela o viés do erro por contexto (8 níveis de energia × 64 padrões de textura = 512 contextos). O resíduo é codificado com rANS estático de ordem 0 [10], com frequências normalizadas a 2¹². Justificação: se o preditor remove a dependência linear entre vizinhos, o resíduo é aproximadamente laplaciano e H(e) < H(X); o ANS aproxima-se da entropia com um número fracionário de bits por símbolo, ao contrário do Huffman, que gasta pelo menos 1 bit [4]. Vantagens: preditor robusto a arestas e viés corrigido de forma adaptativa e causal, sem custo de cabeçalho. Desvantagens: o código é de ordem 0 e não usa o contexto (o CALIC original usa codificação aritmética por contexto [8]), e a tabela de frequências custa cerca de 500 bytes.
+P2 — Wiener + LZMA. O preditor de Wiener [11] é o estimador linear de erro quadrático médio mínimo, p = Σ cᵢ·I(vizinhoᵢ). Usam-se 7 taps causais (W, N, NW, NE, WW, NN, NWNW), com coeficientes por mínimos quadrados sobre cada página (equações normais com regularização ridge), quantizados em vírgula fixa com 12 bits e enviados no cabeçalho (método forward-adaptive); nas margens usa-se o MED. O resíduo (mod 256) é codificado com LZMA2 [12] em modo raw. Justificação: numa textura aproximadamente estacionária, o preditor linear global minimiza a variância do erro, e a entropia de um erro laplaciano de escala b é h = log₂(2e·b), logo reduzir a escala reduz o débito. O LZMA é adaptativo (codificador de intervalos binário com contexto nos bits do byte anterior), pelo que acompanha variações locais da amplitude do erro, e é o único método testado que aproveita repetições longas não alinhadas com a grelha: na página 22 a sua inclusão reduz a taxa de 7,18 para 3,80 bit/píxel. Vantagens: cabeçalho minúsculo (cerca de 47 bytes) e melhor débito médio. Desvantagens: um único conjunto de coeficientes por página, que não segue mudanças locais de conteúdo, e o LZMA não foi concebido para resíduos de imagem, o que dificulta a sua análise teórica.
+P3 — [PREENCHER: nome da pipeline]. [PREENCHER: descrição, justificação teórica, vantagens e desvantagens]
+P4 — [PREENCHER: nome da pipeline]. [PREENCHER: descrição, justificação teórica, vantagens e desvantagens]
+C. Componentes explorados e descartados
+EDP [9]: preditor linear local, recalculado a cada 32 píxeis sobre uma janela causal, sem coeficientes no cabeçalho. Como o descodificador tem de repetir todos os ajustes, descodificar custa tanto como codificar, o que o torna inviável (muito lento); foi descartado. [PREENCHER: restantes componentes descartados e motivo]
+III. Resultados e Discussão
+A. Desempenho global
+TABELA I — Débito médio por página (conjunto de desenvolvimento)
+Método
+	bps
+	CR
+	p vs P2
+	Sem compressão
+	8,000
+	1,00
+	—
+	H₀ (ordem 0, sem predição)
+	6,87 ± 0,195
+	1,16
+	—
+	H(e) do MED (ordem 0)
+	5,93 ± 0,253
+	1,35
+	—
+	P1 CALIC + ANS
+	5,846 ± [?]
+	1,37
+	[?]
+	P2 Wiener + LZMA
+	5,763 ± [?]
+	1,39
+	—
+	P3 [?]
+	[?]
+	[?]
+	[?]
+	P4 [?]
+	[?]
+	[?]
+	[?]
+	
+
+O Wiener+LZMA é a melhor pipeline: 5,763 bit/píxel (CR = 1,39), menos 28,0% do que os 8 bit originais e 16,1% abaixo de H₀. Face ao CALIC+ANS (5,846) a diferença é de 0,083 bit/píxel (1,4%); [PREENCHER: p-valor e intervalo de confiança da diferença]. Ambas ficam abaixo de H(e) do MED (5,93), o que mostra que o ganho vem de preditores melhores e de modelação adaptativa, e não só da entropia de ordem 0 do erro. O débito varia muito entre páginas: com o Wiener+LZMA vai de 4,25 a 7,39 bit/píxel (CR de 1,88 a 1,08), e as páginas mais ruidosas ficam próximas de H₀, onde nenhum preditor ajuda.
+B. Overhead de cabeçalhos e tabelas
+TABELA II — Cabeçalho por ficheiro (página 512×512)
+Pipeline
+	Bytes
+	bit/píxel
+	P1 CALIC + ANS
+	≈ 510
+	≈ 0,016
+	P2 Wiener + LZMA
+	≈ 47
+	≈ 0,0014
+	P3 [?]
+	[?]
+	[?]
+	P4 [?]
+	[?]
+	[?]
+	P1 e P2 medidos nos codecs. Em 1024×1024 dividem-se por 4.
+O cabeçalho do ANS (tabela de até 256 frequências) pesa cerca de 11 vezes mais do que o do Wiener+LZMA e explica cerca de 17% da diferença de 0,083 bit/píxel entre as duas pipelines. Num teste sintético (resíduos laplacianos, 262 144 símbolos, H = 6,026 bit/símbolo) o ANS do codec produz 6,067 bit/símbolo: 0,015 de cabeçalho e cerca de 0,025 de quantização das frequências a 12 bit, ou seja, uma perda total de cerca de 0,04 bit/símbolo. Já o cabeçalho do Wiener (≈ 0,001 bit/píxel em média sobre as 32 páginas) é desprezável.
+C. Significância estatística
+Aplicou-se o protocolo da Secção II-A às diferenças de bps por página entre cada par de pipelines. [PREENCHER: resultado do Shapiro–Wilk sobre as diferenças, teste escolhido, estatística, p-valores com correção de Holm e intervalo de confiança da diferença média para todos os pares].
+D. Estudo de ablação do Wiener + LZMA
+TABELA III — Ablação (bps com cabeçalho incluído)
+Configuração
+	bps
+	Δ
+	p
+	[configuração a definir]
+	[?]
+	[?]
+	[?]
+	[configuração a definir]
+	[?]
+	[?]
+	[?]
+	[configuração a definir]
+	[?]
+	[?]
+	[?]
+	Wiener 7 taps + LZMA (final)
+	5,763
+	—
+	—
+	
+
+[PREENCHER: descrição das etapas retiradas ou substituídas em cada linha e análise dos resultados da Tabela III]. Numa medição anterior durante o desenvolvimento, as taps de distância 2 (WW, NN, NWNW) valeram cerca de 0,006 bit/píxel.
+E. Discussão
+TABELA IV — Resumo comparativo das pipelines
+
+
+	P1
+	P2
+	P3
+	P4
+	Preditor
+	GAP + viés
+	Wiener, 7 taps
+	[?]
+	[?]
+	Adaptação
+	backward
+	forward
+	[?]
+	[?]
+	Codificador
+	ANS ordem 0
+	LZMA2
+	[?]
+	[?]
+	Contexto no código
+	não
+	implícito (byte anterior)
+	[?]
+	[?]
+	Cabeçalho (bytes)
+	≈ 510
+	≈ 47
+	[?]
+	[?]
+	
+
+[PREENCHER: comparação com P3 e P4] O Wiener+LZMA supera o CALIC+ANS apesar de o GAP ser um preditor mais sofisticado. Propõem-se três hipóteses, a confirmar pela ablação: (i) numa textura aproximadamente estacionária, o preditor linear ajustado por mínimos quadrados a toda a página minimiza a variância do erro melhor do que o GAP, concebido para arestas de imagens naturais; (ii) o modelo adaptativo do LZMA capta parte da variação local da amplitude do erro, que o ANS de ordem 0 ignora; (iii) o ANS perde cerca de 0,04 bit/símbolo em cabeçalho e quantização.
+Limitações: os valores vêm do conjunto de desenvolvimento, que também serviu para escolher parâmetros (taps, preset do LZMA), pelo que há risco de sobreajuste; [PREENCHER: resultados no conjunto de teste]. Todos os descodificadores são sequenciais píxel a píxel, e o Wiener usa um único conjunto de coeficientes por página, o que penaliza imagens cujo conteúdo muda localmente.
+IV. Conclusões
+Implementaram-se e compararam-se pipelines de compressão sem perdas para texturas monocromáticas. A melhor, Wiener+LZMA, atingiu 5,763 bit/píxel (CR = 1,39) no conjunto de desenvolvimento, 0,083 bit/píxel abaixo do CALIC+ANS, com overhead de cabeçalho desprezável (≈ 0,001 bit/píxel). O CALIC+ANS perde parte da vantagem do preditor por usar ANS de ordem 0 com tabela de frequências. [PREENCHER: conclusões sobre as restantes pipelines] As principais limitações são a utilização de um único conjunto de coeficientes por página e o facto de os parâmetros terem sido escolhidos no conjunto de desenvolvimento.
+Referências
+[1]A. B. do Carmo, B. V. Martins e J. R. Vieira, "Compressão sem perda de dados para imagens monocromáticas: análise da fonte e métodos de compressão relevantes," Teoria da Informação 2026-2027, FCTUC, relatório da fase de investigação, 2026.
+[2]A. G. Weber, "USC-SIPI Image Database, Volume 1: Textures." [Online]. Available: https://sipi.usc.edu/database/database.php?volume=textures
+[3]C. E. Shannon, "A mathematical theory of communication," Bell Syst. Tech. J., vol. 27, 1948.
+[4]T. M. Cover and J. A. Thomas, Elements of Information Theory, 2nd ed. Wiley, 2006.
+[5]J.-B. du Prel, G. Hommel, B. Röhrig and M. Blettner, "Choosing statistical tests," Dtsch. Arztebl. Int., vol. 107, no. 19, pp. 343–348, 2010.
+[6]S. S. Shapiro and M. B. Wilk, "An analysis of variance test for normality (complete samples)," Biometrika, vol. 52, 1965.
+[7]F. Wilcoxon, "Individual comparisons by ranking methods," Biometrics Bulletin, vol. 1, no. 6, 1945.
+[8]X. Wu and N. Memon, "Context-based, adaptive, lossless image coding," IEEE Trans. Commun., vol. 45, no. 4, 1997.
+[9]X. Li and M. T. Orchard, "Edge-directed prediction for lossless compression of natural images," IEEE Trans. Image Process., vol. 10, no. 6, 2001.
+[10]J. Duda, "Asymmetric numeral systems," arXiv:1311.2540, 2013.
+[11]N. Wiener, Extrapolation, Interpolation, and Smoothing of Stationary Time Series. MIT Press, 1949.
+[12]I. Pavlov, "LZMA SDK / 7-Zip." [Online]. Available: https://www.7-zip.org
