@@ -49,6 +49,7 @@ from .edp import EDPCodec, EDPModel
 from .ls6 import LS6Codec, LS6Model
 from .auto import AutoCodec, AutoModel
 from .ruido import RuidoCodec, RuidoModel
+from .bellai import BellAI
 from .predictors import PredictorCodec, PredictorModel
 
 
@@ -93,7 +94,7 @@ CODECS: Dict[str, Type[BaseCodec]] = {
     "wiener": WienerCodec,
     "ruido": RuidoCodec,
     "edp": EDPCodec, ## inviavel, muito lento mesmo muito lento
-    "ls6": LS6Codec
+    "ls6": LS6Codec,
 }
 
 _BY_ID: Dict[int, Type[BaseCodec]] = {
