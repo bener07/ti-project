@@ -1,0 +1,11 @@
+# Dependencias do codec (Wiener -> OpeW -> rANS | LZMA)
+# Python >= 3.10  (usa `int | None` nas anotacoes de tipo)
+#
+# argparse, lzma e sys vem da biblioteca padrao: nao se instalam.
+
+numpy>=1.21
+tifffile>=2021.11.2
+
+# Opcional: so e preciso se os TIFF de entrada usarem compressao
+# (LZW, Deflate, JPEG). Para TIFF sem compressao, o tifffile chega.
+# imagecodecs>=2021.11.20
