@@ -5,10 +5,7 @@ Nesta fase de implementação tentou-se minimizar ao máximo os _bpps_ (bits por
 
 # Pipelines
 Apesar de simples a pipeline, revelou-se mais complicado achar a combinação ideal para baixar a entropia. Eis as pipelines de algoritmos implementadas
-## CALIC + ANS
-O CALIC, apesar de computacionalmente mais pesado que o MED ou o FELICS, é um ótimo preditor. Remove dependências lineares entre píxeis e permite reduzir a entropia da fonte. O ANS trata de codificar o resultado com base numa tabela probabilística geral reduzindo os bps para uma média de: 5.846 ± <calculado>
-
-## Weiner + LZMA -> 5.763 bps ± <calculado>
-O filtro de Wiener trata-se de um filtro linear óptimo para estimar um sinal limpo a partir de uma medição ruídosa. É útil como preditor para ter em conta os ruídos e minimizando o erro quadrático médio. O lzma ajuda a reduzir ligeiramente os bps, mas o filtro de Wiener é o que mais baixa os bps tendo a melhor taxa de compressão como preditor/filtro
-
-## Wiener + Lzma + ANS -> 5.776 ± <calculado>
+- LZWA (para indicar que o nosso codec escolhe no caso de muita semelhança (ainda não temos um critério para isso))
+- Wiener + ANS (para dizer que o ans funciona bem com este preditor)
+- Wiener + OPEW + rANS
+- Wiener + OPEW + rANS + LZWA ()
